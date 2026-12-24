@@ -18,7 +18,9 @@ use Crab\Contracts\Runs\Runs;
 use Crab\Contracts\Runs\Status;
 use Crab\Runs\Commands\InstallRuns;
 use Crab\Runs\Commands\ListRuns;
+use Crab\Runs\Commands\PruneRuns;
 use Crab\Runs\RunsPlugin;
+use Crab\Testing\FrozenClock;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -64,6 +66,33 @@ final class CommandsTest extends TestCase
 
         self::assertSame(0, $status, $output);
         self::assertSame("No run is waiting.\n", $output);
+    }
+
+    public function testPrunePassesTheTimeAndWhetherToDeleteFailedRuns(): void
+    {
+        $clock = new FrozenClock('2026-12-25 09:00:00 UTC');
+        $runs = $this->createMock(Runs::class);
+        $runs
+            ->expects(self::once())
+            ->method('prune')
+            ->with(new \DateTimeImmutable('2026-12-18 09:00:00 UTC'), true)
+            ->willReturn(3);
+
+        [$status, $output] = $this->command(new PruneRuns($runs, $clock), ['--days=7', '--failed']);
+
+        self::assertSame(0, $status, $output);
+        self::assertSame("Deleted 3 runs.\n", $output);
+    }
+
+    public function testPruneRefusesDaysThatAreNotANumberAndDeletesNothing(): void
+    {
+        $runs = $this->createMock(Runs::class);
+        $runs->expects(self::never())->method('prune');
+        foreach (['0', '-1', '1.5', 'week', '10000'] as $days) {
+            [$status, $output] = $this->command(new PruneRuns($runs), ['--days=' . $days]);
+            self::assertSame(1, $status, $output);
+            self::assertStringContainsString('use runs:prune --days=30', $output);
+        }
     }
 
     public function testInstallQuotesConfiguredTableNamesInBothDirections(): void

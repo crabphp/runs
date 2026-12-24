@@ -277,6 +277,16 @@ php cua runs:list --status=waiting --limit=10
 
 `$runs->latest($status, $limit)` returns the newest runs, optionally filtered by status. The `runs:list` command uses the same operation.
 
+### Deleting old runs
+
+Runs and their steps are kept until you delete them, so an application that starts many should prune them. Schedule it with `SchedulePlugin`, as [`runs:recover`](#a-run-whose-job-was-lost) is:
+
+```php
+$schedule->command('runs:prune --days=30')->daily()->onOneServer();
+```
+
+It deletes the completed runs that ended more than so many days ago. Failed runs are kept, since they can be retried; `--failed` deletes those last changed before then too. Runs that are pending, running, sleeping or waiting are never deleted. `$runs->prune($before, $failed)` does the same from code, takes the time to delete before, and says how many runs it deleted.
+
 ## In AI applications
 
 An agent's work, a plan, ten searches and a report, takes minutes, costs money at each step, and fails at some step now and then. Make it a run, so that what was done is kept:

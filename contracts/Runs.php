@@ -91,6 +91,16 @@ interface Runs
     public function recover(int $limit = 1000): int;
 
     /**
+     * Deletes completed runs, and their steps, that ended before a time.
+     * Runs are kept until this is called; failed ones, which may yet be
+     * retried, are deleted only when asked.
+     *
+     * @param bool $failed Whether to delete the failed runs last changed before it too.
+     * @return int How many runs were deleted.
+     */
+    public function prune(\DateTimeInterface $before, bool $failed = false): int;
+
+    /**
      * Carries a run forward until it ends, sleeps, awaits or fails. A
      * queue worker calls this; a test may call it to carry a run forward.
      *

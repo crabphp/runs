@@ -787,6 +787,44 @@ final class RunsTest extends TestCase
         self::assertSame([Status::Sleeping, 0], [$this->runs->find($id)?->status, $this->runs->find($id)?->attempts]);
     }
 
+    public function testPruningDeletesOldCompletedRunsWithTheirStepsAndFailedOnesOnlyWhenAsked(): void
+    {
+        $done = $this->runs->start(Returns::class);
+        $failed = $this->runs->start(InvalidResultRun::class);
+        $sleeping = $this->runs->start(DistinctNamesRun::class);
+        $this->work();
+        $this->clock->advance('+30 seconds');
+        $this->db->table('runs')->where('id', $sleeping)->update(['status' => 'waiting', 'wake_at' => null]);
+        $this->lose();
+        $this->runs->resume($failed);
+        self::assertSame(Status::Failed, $this->runs->find($failed)?->status);
+        $this->clock->advance('+2 days');
+        $recent = $this->runs->start(Returns::class);
+        $this->work();
+        $before = $this->clock->now()->modify('-1 day');
+
+        self::assertSame(1, $this->runs->prune($before));
+        self::assertNull($this->runs->find($done));
+        self::assertSame(0, $this->db->table('run_steps')->where('run_id', $done)->count());
+        self::assertSame(Status::Failed, $this->runs->find($failed)?->status);
+        self::assertSame(1, $this->runs->prune($before, failed: true));
+        self::assertNull($this->runs->find($failed));
+        self::assertSame(['when'], $this->runs->find($recent)?->steps);
+        self::assertCount(5, $this->runs->find($sleeping)?->steps ?? []);
+        self::assertSame(0, $this->runs->prune($before, failed: true));
+    }
+
+    public function testPruningGoesOnPastOneBatch(): void
+    {
+        $row = ['run' => Returns::class, 'data' => '[]', 'status' => 'completed', 'created_at' => 1, 'updated_at' => 1];
+        foreach (array_chunk(array_fill(0, 1001, $row), 100) as $rows) {
+            $this->db->table('runs')->insertMany($rows);
+        }
+
+        self::assertSame(1001, $this->runs->prune($this->clock->now()));
+        self::assertSame(0, $this->db->table('runs')->count());
+    }
+
     public function testWhatAStepReturnsComesBackAsJsonReadsItTheFirstTimeToo(): void
     {
         $id = $this->runs->start(Returns::class);

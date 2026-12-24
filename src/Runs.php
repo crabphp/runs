@@ -39,6 +39,11 @@ final class Runs implements RunsContract
     private const ABANDONED = 'The worker running it stopped before it ended, and no job took it up.';
 
     /**
+     * The most runs deleted in one transaction.
+     */
+    private const PRUNED_AT_ONCE = 500;
+
+    /**
      * @param string $table The runs' table.
      * @param string $steps The steps' table.
      * @param int $tries How many times a run is tried before it is failed.
@@ -258,6 +263,47 @@ final class Runs implements RunsContract
             ]);
         }
         return $pushed;
+    }
+
+    /**
+     * Deletes in batches, each a transaction of its own, so that no lock is
+     * held long and one stopped half way has deleted whole runs.
+     */
+    public function prune(\DateTimeInterface $before, bool $failed = false): int
+    {
+        $pruned = 0;
+        foreach ($failed ? [Status::Completed, Status::Failed] : [Status::Completed] as $status) {
+            $last = 0;
+            do {
+                $ids = $this->db
+                    ->table($this->table)
+                    ->where('status', $status->value)
+                    ->where('updated_at', '<', $before->getTimestamp())
+                    ->where('id', '>', $last)
+                    ->orderBy('id')
+                    ->limit(self::PRUNED_AT_ONCE)
+                    ->pluck('id');
+                if ($ids === []) {
+                    break;
+                }
+                $last = $ids[count($ids) - 1];
+                $pruned += $this->db->transaction(function (Connection $db) use ($ids, $status): int {
+                    // Locked, and looked at again: a failed run may have been retried meanwhile, and keeps its steps.
+                    $ended = $db
+                        ->table($this->table)
+                        ->whereIn('id', $ids)
+                        ->where('status', $status->value)
+                        ->lockForUpdate()
+                        ->pluck('id');
+                    if ($ended === []) {
+                        return 0;
+                    }
+                    $db->table($this->steps)->whereIn('run_id', $ended)->delete();
+                    return $db->table($this->table)->whereIn('id', $ended)->delete();
+                });
+            } while (count($ids) === self::PRUNED_AT_ONCE);
+        }
+        return $pruned;
     }
 
     /**

@@ -13,6 +13,7 @@ use Crab\Contracts\Queue\Queue;
 use Crab\Contracts\Runs\Runs as RunsContract;
 use Crab\Runs\Commands\InstallRuns;
 use Crab\Runs\Commands\ListRuns;
+use Crab\Runs\Commands\PruneRuns;
 use Crab\Runs\Commands\RecoverRuns;
 use Crab\Runs\Commands\RetryRun;
 use Psr\Clock\ClockInterface;
@@ -20,8 +21,8 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Binds runs from the "runs" configuration section, and adds the
- * `runs:install`, `runs:list`, `runs:retry` and `runs:recover` commands. Runs are kept in
- * the database and carried out by queue workers, so the database and the
+ * `runs:install`, `runs:list`, `runs:retry`, `runs:recover` and
+ * `runs:prune` commands. Runs are kept in the database and carried out by queue workers, so the database and the
  * queue plugins come before this one.
  *
  *     table      the runs' table; "runs"
@@ -90,6 +91,7 @@ final class RunsPlugin implements Plugin
             $console->add('runs:list', ListRuns::class);
             $console->add('runs:retry', RetryRun::class);
             $console->add('runs:recover', RecoverRuns::class);
+            $console->add('runs:prune', PruneRuns::class);
             $console->add('runs:install', InstallRuns::class);
         }
     }
