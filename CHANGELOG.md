@@ -2,6 +2,11 @@
 
 Crab Runs follows [semantic versioning](https://semver.org). Before 1.0, a minor version may break what an application writes; the entry says what to change.
 
+## 0.4.0 — 2026-12-25
+
+- **Old runs can be deleted:** `runs:prune --days=30` deletes the completed runs that ended more than so many days ago, with their steps, and `--failed` the failed ones too. Runs were kept for ever. Schedule it every day; see [Deleting old runs](README.md#deleting-old-runs). `$runs->prune($before, $failed)` does the same from code. Nothing is deleted unless you ask, and no migration is needed.
+- **Breaking for custom implementations:** `Contracts\Runs\Runs` declares `prune()`. An implementation of your own adds it; an application that uses the package's changes nothing but its constraint, to `^0.4`.
+
 ## 0.3.0 — 2026-11-12
 
 - Requires `crabphp/framework` ^0.7, for its 0.7.0 release.
